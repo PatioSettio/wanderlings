@@ -19,28 +19,28 @@ html,body{margin:0;padding:0;background:#000;overflow:hidden;height:100dvh;width
 (function(){
 'use strict';
 /* ================= CONSTANTS ================= */
-const GW=480,GH=320,TICK=1000/60,LH=10;
-const WALK_P=2,CLIMB_P=3,DIG_P=6,BASH_P=5,BUILD_P=8,SHRUG_T=36,MAX_BRICKS=12,MAX_UP=3,MAX_DOWN=3,SPAWN_RATE=90,HATCH_T=50;
+const GW=480,GH=320,TPS=17,TICK=1000/TPS;
+const HATCH_T=35;
 const T_E=0,T_G=1,T_S=2,T_W=3,T_L=4;
-const SKILLS=['digger','basher','builder','blocker','umbrella','climber'];
-const TOOLS=SKILLS.concat(['nuke','pause']);
-const NAMES={digger:'Digger',basher:'Basher',builder:'Builder',blocker:'Blocker',umbrella:'Umbrella',climber:'Climber',nuke:'Nuke',pause:'Pause'};
-const STATE_OF={digger:'digging',basher:'bashing',builder:'building',blocker:'blocking'};
+const SKILLS=['climber','umbrella','bomber','blocker','builder','basher','miner','digger'];
+const TOOLS=['slower','faster',...SKILLS,'pause','nuke'];
+const NAMES={digger:'Digger',basher:'Basher',builder:'Builder',blocker:'Blocker',umbrella:'Floater',climber:'Climber',bomber:'Bomber',miner:'Miner',nuke:'Nuke',pause:'Pause'};
+const STATE_OF={digger:'digging',basher:'bashing',builder:'building',blocker:'blocking',miner:'mining'};
 const KEY='wanderlings_progress';
 const FONT='ui-monospace,SFMono-Regular,Menlo,Consolas,"Roboto Mono",monospace';
 
 /* ================= LEVELS (all original) ================= */
-const Z={digger:0,basher:0,builder:0,blocker:0,umbrella:0,climber:0};
+const Z={climber:0,umbrella:0,bomber:0,blocker:0,builder:0,basher:0,miner:0,digger:0};
 const LEVELS=[
 {name:'Just Walk',hint:'Just watch. Wanderlings march forward until something turns them around. All 10 will find the hut on their own.',
  terrain:[{x:0,y:200,w:220,h:120},{x:220,y:236,w:260,h:84},{x:110,y:198,w:40,h:2},{x:0,y:150,w:8,h:50},{x:472,y:180,w:8,h:56}],
  steel:[],hazards:[],entrance:{x:50,y:170},exit:{x:400,y:235},lemmingCount:10,saveTarget:10,
  skillBudget:Object.assign({},Z),timer:120,fallLimit:60,seed:1,
  palette:{ground:'#7b5a3c',top:'#79c043',steel:'#9aa3b5',bg:'#24345e',bg2:'#6aa6e0',far:'rgba(36,82,70,0.55)',brick:'#e8c27a'}},
-{name:'Mind the Gap',hint:'Pick BUILDER, then tap a wanderling just before the gap. Its stairs become real ground everyone can cross.',
+{name:'Mind the Gap',hint:'Pick BUILDER, then tap a wanderling just before the gap. They come out slowly here. Once the bridge is up, press + to speed them along.',
  terrain:[{x:0,y:210,w:200,h:110},{x:216,y:210,w:264,h:110},{x:0,y:160,w:8,h:50},{x:472,y:150,w:8,h:60}],
- steel:[],hazards:[{x:200,y:296,w:16,h:24,type:'water'}],entrance:{x:40,y:180},exit:{x:420,y:209},lemmingCount:15,saveTarget:12,
- skillBudget:Object.assign({},Z,{builder:3}),timer:150,fallLimit:60,seed:2,
+ steel:[],hazards:[{x:200,y:296,w:16,h:24,type:'water'}],entrance:{x:40,y:180},exit:{x:420,y:209},lemmingCount:15,saveTarget:10,
+ skillBudget:Object.assign({},Z,{builder:3}),timer:150,rate:1,fallLimit:60,seed:2,
  palette:{ground:'#6e4f36',top:'#a3c94a',steel:'#9aa3b5',bg:'#2a1f45',bg2:'#e0866a',far:'rgba(60,40,80,0.55)',brick:'#f0d08a'}},
 {name:'Dig Down',hint:'The hut is on the floor below. A DIGGER tunnels straight down. Steel plates can\'t be dug.',
  terrain:[{x:0,y:90,w:8,h:230},{x:472,y:90,w:8,h:230},{x:8,y:160,w:464,h:16},{x:8,y:212,w:464,h:108}],
@@ -57,29 +57,39 @@ const LEVELS=[
  steel:[],hazards:[{x:360,y:296,w:112,h:24,type:'lava'}],entrance:{x:200,y:170},exit:{x:50,y:199},lemmingCount:20,saveTarget:15,
  skillBudget:Object.assign({},Z,{blocker:2}),timer:150,fallLimit:60,seed:5,
  palette:{ground:'#5a2a2a',top:'#9a4535',steel:'#9aa3b5',bg:'#160808',bg2:'#4a1410',far:'rgba(255,80,40,0.07)',brick:'#e0a080'}},
-{name:'Long Drop',hint:'That drop is far too high to survive. Give each wanderling an UMBRELLA before it reaches the edge. Be quick!',
+{name:'Long Drop',hint:'That drop is far too high to survive. Make each wanderling a FLOATER before it reaches the edge. Be quick!',
  terrain:[{x:0,y:30,w:8,h:290},{x:8,y:90,w:152,h:16},{x:8,y:280,w:464,h:40},{x:472,y:180,w:8,h:100}],
  steel:[],hazards:[{x:20,y:274,w:110,h:6,type:'water'}],entrance:{x:50,y:60},exit:{x:380,y:279},lemmingCount:20,saveTarget:15,
- skillBudget:Object.assign({},Z,{umbrella:17}),timer:180,fallLimit:60,seed:6,
+ skillBudget:Object.assign({},Z,{umbrella:17}),timer:180,rate:30,fallLimit:60,seed:6,
  palette:{ground:'#3f4f78',top:'#7f9ad0',steel:'#9aa3b5',bg:'#070b1c',bg2:'#1b2a55',far:'rgba(120,150,255,0.07)',brick:'#b8c8f0'}},
 {name:'Climb and Build',hint:'The crowd is penned by the ledge. Send a CLIMBER up first and BUILD over the lava, then stair the crowd up onto the ledge.',
  terrain:[{x:0,y:150,w:8,h:170},{x:8,y:250,w:272,h:70},{x:230,y:242,w:50,h:8},{x:340,y:242,w:132,h:78},{x:472,y:150,w:8,h:170}],
  steel:[],hazards:[{x:280,y:300,w:60,h:20,type:'lava'}],entrance:{x:60,y:220},exit:{x:430,y:241},lemmingCount:20,saveTarget:15,
- skillBudget:Object.assign({},Z,{climber:3,builder:4}),timer:200,fallLimit:60,seed:7,
+ skillBudget:Object.assign({},Z,{climber:3,builder:5}),timer:240,fallLimit:60,seed:7,
  palette:{ground:'#4d3a2a',top:'#3f9a4a',steel:'#9aa3b5',bg:'#0f1f17',bg2:'#2f5a3f',far:'rgba(20,60,35,0.7)',brick:'#d8b07a'}},
-{name:'The Gauntlet',hint:'Everything at once: hold the crowd, bash the wall, bridge the gap, dig to the hut. Mind the clock.',
- terrain:[{x:0,y:40,w:8,h:280},{x:8,y:80,w:152,h:12},{x:100,y:130,w:250,h:14},{x:250,y:90,w:16,h:40},{x:368,y:130,w:104,h:14},{x:376,y:186,w:96,h:134},{x:472,y:40,w:8,h:280}],
+{name:'The Gauntlet',hint:'Everything at once: let one through, BLOCK the rest, then bash, bridge and dig. A BOMBER sets the crowd free.',
+ terrain:[{x:0,y:40,w:8,h:280},{x:8,y:80,w:152,h:12},{x:100,y:130,w:250,h:14},{x:100,y:110,w:8,h:20},{x:250,y:90,w:16,h:40},{x:368,y:130,w:104,h:14},{x:376,y:186,w:96,h:134},{x:472,y:40,w:8,h:280}],
  steel:[{x:420,y:130,w:52,h:14}],hazards:[{x:8,y:300,w:342,h:20,type:'lava'},{x:350,y:300,w:26,h:20,type:'water'}],
  entrance:{x:40,y:50},exit:{x:388,y:185},lemmingCount:25,saveTarget:20,
- skillBudget:{digger:2,basher:2,builder:3,blocker:2,umbrella:2,climber:2},timer:120,fallLimit:60,seed:8,
- palette:{ground:'#3a3134',top:'#8a6250',steel:'#a0a7b4',bg:'#120608',bg2:'#5a1a12',far:'rgba(255,90,40,0.08)',brick:'#e0b090'}}
+ skillBudget:{climber:2,umbrella:2,bomber:2,blocker:2,builder:3,basher:2,miner:2,digger:2},timer:180,fallLimit:60,seed:8,
+ palette:{ground:'#3a3134',top:'#8a6250',steel:'#a0a7b4',bg:'#120608',bg2:'#5a1a12',far:'rgba(255,90,40,0.08)',brick:'#e0b090'}},
+{name:'Undermine',hint:'Too thick to drop through and steel on the right. A MINER cuts a ramp down that the whole crowd can walk.',
+ terrain:[{x:0,y:60,w:8,h:260},{x:472,y:60,w:8,h:260},{x:8,y:110,w:464,h:80},{x:8,y:230,w:464,h:90}],
+ steel:[{x:320,y:140,w:152,h:50}],hazards:[],entrance:{x:50,y:80},exit:{x:430,y:229},lemmingCount:20,saveTarget:16,
+ skillBudget:Object.assign({},Z,{miner:2}),timer:240,fallLimit:60,seed:9,
+ palette:{ground:'#5b4a6e',top:'#b28fd6',steel:'#9aa3b5',bg:'#0d0a18',bg2:'#33254f',far:'rgba(180,140,255,0.06)',brick:'#dcc4f0'}},
+{name:'Short Fuse',hint:'Sealed in, no tools but dynamite. A BOMBER counts down from five and takes the floor with it.',
+ terrain:[{x:0,y:60,w:8,h:260},{x:472,y:60,w:8,h:260},{x:8,y:140,w:252,h:7},{x:252,y:80,w:8,h:60},{x:8,y:190,w:464,h:130}],
+ steel:[],hazards:[],entrance:{x:60,y:110},exit:{x:420,y:189},lemmingCount:20,saveTarget:15,
+ skillBudget:Object.assign({},Z,{bomber:3}),timer:180,fallLimit:60,seed:10,
+ palette:{ground:'#7a4a2c',top:'#d98a3d',steel:'#9aa3b5',bg:'#1c0f0a',bg2:'#7a3218',far:'rgba(255,150,60,0.08)',brick:'#f0c088'}}
 ];
 
 /* ================= TUTORIAL (optional, guided) ================= */
 const TUT={name:'Tutorial',hint:'Follow the instructions above.',
- terrain:[{x:0,y:60,w:8,h:260},{x:8,y:120,w:224,h:12},{x:224,y:70,w:8,h:50},{x:8,y:176,w:332,h:144},{x:250,y:136,w:16,h:40},{x:360,y:176,w:112,h:144},{x:472,y:100,w:8,h:220}],
- steel:[],hazards:[{x:340,y:300,w:20,h:20,type:'water'}],entrance:{x:70,y:90},exit:{x:430,y:175},lemmingCount:12,saveTarget:1,
- skillBudget:{digger:3,basher:3,builder:5,blocker:0,umbrella:0,climber:0},timer:600,fallLimit:60,seed:9,
+ terrain:[{x:0,y:60,w:8,h:260},{x:8,y:120,w:224,h:12},{x:224,y:70,w:8,h:50},{x:8,y:176,w:332,h:144},{x:250,y:136,w:16,h:40},{x:354,y:176,w:118,h:144},{x:472,y:100,w:8,h:220}],
+ steel:[],hazards:[{x:340,y:300,w:14,h:20,type:'water'}],entrance:{x:70,y:90},exit:{x:430,y:175},lemmingCount:12,saveTarget:1,
+ skillBudget:Object.assign({},Z,{digger:3,basher:3,builder:5}),timer:600,fallLimit:60,seed:9,
  palette:{ground:'#7b5a3c',top:'#79c043',steel:'#9aa3b5',bg:'#24345e',bg2:'#6aa6e0',far:'rgba(36,82,70,0.55)',brick:'#e8c27a'}};
 const anyLem=f=>lems.some(f);
 const TUT_STEPS=[
@@ -88,8 +98,8 @@ const TUT_STEPS=[
  {t:'Let\'s dig them out. Tap the DIGGER button down in the toolbar.',tool:'digger',done:()=>activeSkill==='digger'||anyLem(l=>l.state==='digging')},
  {t:'Now tap any wanderling in the pen. It will tunnel straight down.',tool:'digger',mark:{x:120,y:100},done:()=>anyLem(l=>l.state==='digging')},
  {t:'Nice! The others will follow it down the hole.',done:()=>anyLem(l=>l.y>=170&&l.state==='walking')},
- {t:()=>activeSkill==='basher'?'Now tap a wanderling walking toward the wall.':'A wall blocks the way. Tap the BASHER button.',tool:'basher',mark:{x:258,y:132},done:()=>anyLem(l=>l.state==='bashing'&&l.bashed)},
- {t:()=>activeSkill==='builder'?'Tap a wanderling as it reaches the yellow zone. Time slows down to help you.':'Through! Next comes a watery gap. Tap the BUILDER button.',tool:'builder',zone:[323,339,175],slow:true,done:()=>anyLem(l=>l.state==='building')},
+ {t:()=>activeSkill==='basher'?'Now tap a wanderling walking toward the wall.':'A wall blocks the way. Tap the BASHER button.',tool:'basher',mark:{x:258,y:132},done:()=>anyLem(l=>l.state==='bashing'&&l.f>5)},
+ {t:()=>activeSkill==='builder'?'Tap a wanderling as it reaches the yellow zone. Time slows down to help you.':'Through! Next comes a watery gap. Tap the BUILDER button.',tool:'builder',zone:[327,339,175],slow:true,done:()=>anyLem(l=>l.state==='building')},
  {t:'Builder stairs are real ground. Everyone can now walk across to the hut!',done:()=>saved>=1},
  {t:'You\'re ready! Tips: pinch or double-tap empty ground to zoom. You can also tap a wanderling first, then a skill. Double-tap NUKE to end a level early.',next:true,last:true}
 ];
@@ -119,6 +129,8 @@ const FR={
  build1:HEAD.concat(['..bbbb..','..bbbbs.','..dbbds.','..l..lww','.ll..lww']),
  block:['...pp...','..hhhh..','.hhhhhh.','.hseseh.','..ssss..','s.bbbb.s','sbbbbbbs','..dbbd..','..l..l..','.ll..ll.'],
  shrug:['s..pp..s','s.hhhh.s','bhhhhhhb','.hseseh.','..ssss..','..bbbb..','..bbbb..','..dbbd..','..l..l..','.ll..ll.'],
+ mine0:['......k.','...pp.kk','..hhhhk.','.hhhhhk.','.hssses.','..sssbs.','..bbbb..','..dbbd..','..l..l..','.ll..ll.'],
+ mine1:['........','...pp...','..hhhh..','.hhhhhh.','.hssses.','..ssss..','..bbbbs.','..dbbdkk','..l..lk.','.ll.kkk.'],
  climb0:['....s...','..ppbs..','.hhhhb..','hhhhhh..','hhhhse..','.bbbbs..','.bbbb...','.dbbd...','.l..l...','.l...l..'],
  climb1:['........','..pp....','.hhhh.s.','hhhhhbs.','hhhhse..','.bbbb...','.bbbbs..','.dbbds..','.l.l....','.l..l...'],
  splat0:['........','........','........','........','...pp...','..hhhh..','.hhhhhh.','ssbbbbss','.dbbbbd.','ll.ll.ll'],
@@ -132,6 +144,10 @@ const ICONS={
  blocker:['....pp....','...hhhh...','..hhhhhh..','..hseseh..','s..ssss..s','sbbbbbbbbs','...bbbb...','...dbbd...','...l..l...','..ll..ll..'],
  umbrella:['...uuuu...','.uuuuuuuu.','uuuuuuuuuu','u..u..u..u','....k.....','....k.....','....k.....','....k.....','..k.k.....','...k......'],
  climber:['......s.gg','..pp..b.gg','.hhhhbb.gg','hhhhhh..gg','hssse...gg','.bbbbs..gg','.bbbb...gg','.dbbd...gg','.l..l...gg','.l...l..gg'],
+ bomber:['......y...','.....n.y..','....n.....','...xxxx...','..xxxxxx..','.xxgxxxxx.','.xgxxxxxx.','.xxxxxxxx.','..xxxxxx..','...xxxx...'],
+ miner:['..gggggg..','.gg....gg.','.g..nn..g.','....nn....','....nn....','....nn....','n...nn....','nn..nn....','nnn.......','nnnnnnnnnn'],
+ slower:['..........','..........','..........','..........','.ssssssss.','.ssssssss.','..........','..........','..........','..........'],
+ faster:['..........','....ss....','....ss....','....ss....','.ssssssss.','.ssssssss.','....ss....','....ss....','....ss....','..........'],
  nuke:['......y.y.','.......y..','.....nn...','....xx....','..xxxxxx..','.xxgxxxxx.','.xgxxxxxx.','.xxxxxxxx.','..xxxxxx..','...xxxx...'],
  pause:['..........','..gg..gg..','..gg..gg..','..gg..gg..','..gg..gg..','..gg..gg..','..gg..gg..','..gg..gg..','..gg..gg..','..........']
 };
@@ -250,175 +266,223 @@ function clearGround(x,y,w,h){ // destruction: paint transparent, never touch st
 }
 
 /* ================= GAME STATE ================= */
-let gs='title',lvlIdx=0,lvl=LEVELS[0],lems=[],blockers=[],spawned=0,saved=0,lost=0,ticks=0,timeLeft=0,nextSpawn=0;
-let skills={},nuking=false,endT=0,endReason='',selected=null,selPos=1,selCount=1,activeSkill=null;
+let gs='title',lvlIdx=0,lvl=LEVELS[0],lems=[],booms=[],rate=50,spawned=0,saved=0,ticks=0,timeLeft=0,nextSpawn=0;
+let skills={},nuking=false,endReason='',selected=null,selPos=1,selCount=1,activeSkill=null;
 let zoom=1,panX=0,panY=0,pinch=null,resultStars=0,resultTime=0,resetArm=0,lsScroll=0,lsMax=0;
 let uiTime=0,toastMsg='',toastUntil=0,nextId=1,lastAlpha=1,pulses=[];
 let mem={unlockedLevel:1,stars:{},bestTimes:{}};
-function loadProg(){try{const s=localStorage.getItem(KEY);if(s){const o=JSON.parse(s);if(o&&typeof o==='object')mem={unlockedLevel:o.unlockedLevel|0||1,stars:o.stars||{},bestTimes:o.bestTimes||{},tutorialDone:!!o.tutorialDone};}}catch(e){}}
+function loadProg(){try{const s=localStorage.getItem(KEY);if(s){const o=JSON.parse(s);if(o&&typeof o==='object')mem={unlockedLevel:o.unlockedLevel|0||1,stars:o.stars||{},bestTimes:o.bestTimes||{},tutorialDone:!!o.tutorialDone};for(const k in mem.stars)mem.unlockedLevel=Math.max(mem.unlockedLevel,Math.min(LEVELS.length,+k+1));}}catch(e){}}
 function saveProg(){try{localStorage.setItem(KEY,JSON.stringify(mem));}catch(e){}}
 
 function loadLevel(i){ // full reset: nothing leaks between levels
- lvlIdx=i;lvl=i<0?TUT:LEVELS[i];tutStep=0;tutT=uiTime;tutSlow=false;lems=[];blockers=[];pulses=[];spawned=0;saved=0;lost=0;ticks=0;
- timeLeft=lvl.timer*60;nextSpawn=HATCH_T+10;nuking=false;endT=0;endReason='';
+ lvlIdx=i;lvl=i<0?TUT:LEVELS[i];tutStep=0;tutT=uiTime;tutSlow=false;lems=[];booms=[];pulses=[];spawned=0;saved=0;ticks=0;
+ timeLeft=lvl.timer*TPS;nextSpawn=20;rate=lvl.rate||50;nuking=false;endReason='';
  selected=null;activeSkill=null;zoom=1;panX=0;panY=0;pinch=null;skills=Object.assign({},lvl.skillBudget);
  brickRGB=hex(lvl.palette.brick||'#e9c07a');buildTerrain(lvl);acc=0;toastUntil=0;
 }
 function toast(m){toastMsg=m;toastUntil=performance.now()+1700;}
 function buzz(){try{if(navigator.vibrate)navigator.vibrate(15);}catch(e){}}
 
-/* ================= LEMMING LOGIC ================= */
-// x = foot column, y = foot row (lowest body pixel). Ground is checked at y+1. Body spans y-9..y.
+/* ================= CREATURE LOGIC =================
+   Frame-for-frame the 1991 DOS rules at 17 ticks a second.
+   L.x,L.y = the ground pixel under the feet. Body is the 10 rows above it. */
+const FRAMES={walking:8,jumping:1,falling:4,floating:8,climbing:8,hoisting:8,digging:16,building:16,bashing:32,mining:24,blocking:16,shrug:8,ohno:16,splat:16,drown:16,burn:14,exiting:8,pop:1};
+const ONCE=new Set(['jumping','hoisting','shrug','ohno','splat','drown','burn','exiting','pop']);
+const TOP={climbing:12,hoisting:12,digging:12,building:13,mining:13,floating:16};
+const GONE=new Set(['ohno','splat','drown','burn','exiting','pop']);
+const FLOAT_DY=[3,3,3,3,-1,0,1,1,2,2,2,2,2,2,2,2];
+const solid=(x,y,minY)=>isSolid(x,Math.max(y,minY||0));
+const isSteel=(x,y)=>typeAt(x,y)===T_S;
 function spawn(){
  const e=lvl.entrance;
- lems.push({id:nextId++,x:e.x,y:e.y,px:e.x,py:e.y,since:0,per:1,dir:1,state:'falling',t:0,vy:0,fall:0,
-  flags:{umbrella:false,climber:false},bricks:0,bashed:false,bwalk:0,anim:0,umb:false,nukeT:0,dt:'',parts:null,dead:false});
+ lems.push({id:nextId++,x:e.x,y:e.y,px:e.x,py:e.y,dir:1,state:'falling',f:0,end:false,fall:3,fi:0,bricks:0,newDig:false,timer:0,
+  flags:{umbrella:false,climber:false},dead:false});
  spawned++;
 }
-function bm(L,p){L.px=L.x;L.py=L.y;L.since=0;L.per=p;} // begin interpolated move
-function toFall(L){L.state='falling';L.vy=0;L.fall=0;L.t=0;L.umb=false;}
-function kill(L,type){
- if(selected===L)selected=null;
- L.state='dying';L.dt=type;L.t=0;lost++;
- if(type==='out'){L.dead=true;return;}
- if(type==='pop'){L.parts=[];const cs=['#ff6b4a','#ffd43b','#2ec4a6','#fff0b8','#ff9f43'];
-  for(let i=0;i<14;i++)L.parts.push({vx:(hsh(L.id,i)-0.5)*2.4,vy:-hsh(i,L.id+9)*2.2-0.4,c:cs[i%5]});}
+function go(L,s,turn){
+ if(turn)L.dir=-L.dir;
+ if(L.state===s)return;
+ L.state=s;L.f=0;L.end=false;L.fall=s==='falling'?3:0;L.fi=0;L.bricks=s==='building'?12:0;
+ if(s==='digging')L.newDig=true;
+ if(s==='mining')L.y++;
+ if(s==='splat')L.timer=0;
 }
-function checkExit(L){
- const e=lvl.exit,dx=L.x-e.x,dy=L.y-e.y;
- if(dx*dx+dy*dy<=36){L.state='exiting';L.t=0;saved++;if(selected===L)selected=null;return true;}
- return false;
+function topCheck(L){ // bumping the top of the level turns them around
+ const t=TOP[L.state]||10;
+ if(L.y-t<-5){L.y=t-7;L.dir=-L.dir;if(L.state==='jumping')go(L,'walking');}
 }
-function blockerAhead(L){
- for(const B of blockers){if(B===L||Math.abs(B.y-L.y)>8)continue;const d=(B.x-L.x)*L.dir;if(d>0&&d<=5)return true;}
- return false;
+// Each handler returns true when exits, hazards and blockers should be checked this tick.
+const ACT={
+ walking(L){
+  L.x+=L.dir;
+  if(L.x<0||L.x>=GW){L.dir=-L.dir;return true;}
+  if(solid(L.x,L.y)){
+   let up=0;while(up<=6&&solid(L.x,L.y-up-1,-up-1))up++;
+   if(up>6){if(L.flags.climber)go(L,'climbing');else L.dir=-L.dir;return true;}
+   if(up>=3){go(L,'jumping');L.y-=2;}else L.y-=up;
+   topCheck(L);return true;
+  }
+  let d=1;for(;d<=3;d++){L.y++;if(solid(L.x,L.y))break;}
+  if(d>3){L.y++;go(L,'falling');}
+  return true;
+ },
+ jumping(L){
+  let d=0;while(d<2&&solid(L.x,L.y-1)){d++;L.y--;}
+  if(d<2)go(L,'walking');
+  topCheck(L);return true;
+ },
+ falling(L){
+  if(L.fall>16&&L.flags.umbrella){go(L,'floating');return true;}
+  let d=0;while(d<3&&!solid(L.x,L.y)){d++;L.y++;}
+  if(d===3)L.fall+=3;else go(L,L.fall>lvl.fallLimit?'splat':'walking');
+  return true;
+ },
+ floating(L){
+  let d=FLOAT_DY[L.fi];if(++L.fi>=16)L.fi=8;
+  if(d<=0)L.y+=d;else for(;d>0;d--){if(solid(L.x,L.y)){go(L,'walking');return true;}L.y++;}
+  return true;
+ },
+ climbing(L){
+  if(L.f<=3){
+   if(!solid(L.x,L.y-7-L.f)){L.y+=2-L.f;go(L,'hoisting');topCheck(L);}
+  }else{
+   L.y--;
+   if(L.y-12<-5||solid(L.x-L.dir,L.y-8)){go(L,'falling',true);L.x+=L.dir*2;}
+  }
+  return true;
+ },
+ hoisting(L){
+  if(L.f<=4)L.y-=2;else if(L.end)go(L,'walking');else return false;
+  topCheck(L);return true;
+ },
+ digging(L){
+  const row=y=>clearGround(L.x-4,y,9,1);
+  if(L.newDig){row(L.y-2);row(L.y-1);L.newDig=false;}else L.f=(L.f+1)&15;
+  if(L.f&7)return false;
+  const n=row(L.y),st=isSteel(L.x,L.y);
+  if(st){go(L,'walking');clang();return true;}
+  L.y++;
+  if(!n)go(L,'falling');
+  else if(isSteel(L.x,L.y)){go(L,'walking');clang();}
+  return true;
+ },
+ building(L){
+  const d=L.dir;
+  if(L.f===9){paintBrick(d>0?L.x:L.x-4,L.y-1,6);return false;}
+  if(L.f!==0)return true;
+  for(let i=0;i<2;i++){
+   L.x+=d;if(!i)L.y--;
+   if(L.x<=0||L.x>=GW||solid(L.x,L.y-1)){go(L,'walking',true);topCheck(L);return true;}
+  }
+  if(--L.bricks===0){go(L,'shrug');topCheck(L);return true;}
+  if(solid(L.x+2*d,L.y-9)){go(L,'walking',true);topCheck(L);return true;}
+  if(L.y-13<-5){go(L,'walking');topCheck(L);}
+  return true;
+ },
+ bashing(L){
+  const i=L.f&15,d=L.dir;
+  if(i>=11){
+   L.x+=d;
+   if(L.x<0||L.x>=GW){go(L,'walking',true);return true;}
+   let n=0;while(n<3&&!solid(L.x,L.y)){n++;L.y++;}
+   if(n===3)go(L,'falling');
+   else if(isSteel(L.x+d*8,L.y-8)){go(L,'walking',true);clang();}
+   return true;
+  }
+  if(i>=2&&i<=5){
+   carve(L,[[0,4,-10,-7],[0,6,-9,-5],[0,7,-8,-2],[0,7,-10,-1]][i-2]);
+   if(L.f===5){let n=0;while(n<4&&!solid(L.x+d*(8+n),L.y-6))n++;if(n===4)go(L,'walking');}
+  }
+  return false;
+ },
+ mining(L){
+  const f=L.f;
+  if(f===1){carve(L,[-2,6,-12,-1]);return false;}
+  if(f===2){carve(L,[-1,8,-11,0]);return false;}
+  if(f===3||f===15){
+   L.x+=2*L.dir;
+   if(L.x<0||L.x>=GW){go(L,'walking',true);return true;}
+   if(f===3)L.y++;
+   if(!solid(L.x,L.y))go(L,'falling');
+   else if(isSteel(L.x,L.y)){go(L,'walking',true);clang();}
+   return true;
+  }
+  if(f===0){L.y++;return true;}
+  return false;
+ },
+ blocking(L){if(!solid(L.x,L.y))go(L,'walking');return false;},
+ shrug(L){if(L.end){go(L,'walking');return true;}return false;},
+ ohno(L){
+  if(L.end){go(L,'pop');return false;}
+  for(let d=0;d<3&&!solid(L.x,L.y);d++)L.y++;
+  return true;
+ },
+ pop(L){if(L.end)explode(L);return false;},
+ splat(L){if(L.end)L.dead=true;return false;},
+ burn(L){if(L.end)L.dead=true;return false;},
+ drown(L){if(L.end)L.dead=true;else if(!solid(L.x+8*L.dir,L.y))L.x+=L.dir;return false;},
+ exiting(L){if(L.end){L.dead=true;saved++;}return false;}
+};
+function clang(){toast('Clang! Steel');}
+function carve(L,r){ // r = [x0,x1,y0,y1] relative to the feet, mirrored when facing left
+ clearGround(L.dir>0?L.x+r[0]:L.x-r[1],L.y+r[2],r[1]-r[0]+1,r[3]-r[2]+1);
 }
-function stepDownOrFall(L){
- if(isSolid(L.x,L.y+1))return true;
- for(let k=1;k<=MAX_DOWN;k++){if(hazAt(L.x,L.y+k))break;if(isSolid(L.x,L.y+1+k)){L.y+=k;return true;}}
- toFall(L);return false;
-}
-function walkMove(L){ // one pixel forward with 1..3px step-up/down
- const nx=L.x+L.dir;
- if(nx<0||nx>=GW)return 'edge';
- let ny=L.y;
- if(isSolid(nx,L.y)){
-  let up=0;for(let h=1;h<=MAX_UP;h++){if(!isSolid(nx,L.y-h)){up=h;break;}}
-  if(!up)return 'wall';
-  ny=L.y-up;
+function explode(L){
+ L.dead=true;
+ if(!isSteel(L.x,L.y)&&!hazAt(L.x,L.y))for(let r=0;r<22;r++){ // 16x22 crater
+  const w=Math.round(8*Math.sqrt(1-Math.pow((r-10.5)/11.5,2)));clearGround(L.x-w,L.y-14+r,w*2,1);
  }
- bm(L,WALK_P);L.x=nx;L.y=ny;L.anim++;
- const hz=hazAt(L.x,L.y);if(hz){kill(L,hz);return 'dead';}
- return stepDownOrFall(L)?'moved':'fall';
+ const cs=['#ff6b4a','#ffd43b','#2ec4a6','#fff0b8','#ff9f43'],ps=[];
+ for(let i=0;i<40;i++)ps.push({vx:(hsh(L.id,i)-0.5)*5,vy:-hsh(i,L.id+9)*5-0.5,c:cs[i%5]});
+ booms.push({x:L.x,y:L.y-5,t:0,ps});
 }
-function walk(L){
- if(!isSolid(L.x,L.y+1)){toFall(L);return;}
- if(L.t%WALK_P)return;
- if(blockerAhead(L)){L.dir=-L.dir;return;}
- const r=walkMove(L);
- if(r==='edge')L.dir=-L.dir;
- else if(r==='wall'){if(L.flags.climber){L.state='climbing';L.t=0;}else L.dir=-L.dir;}
- else if(r==='moved')checkExit(L);
-}
-function fallTick(L){
- bm(L,1);
- let sp;
- if(L.flags.umbrella&&L.fall>=12){L.umb=true;L.vy=1;sp=1;}else{L.vy=Math.min(4,L.vy+1);sp=L.vy;}
- for(let i=0;i<sp;i++){
-  if(isSolid(L.x,L.y+1)){land(L);return;}
-  L.y++;L.fall++;
-  if(L.y>=GH+LH){kill(L,'out');return;}
-  const hz=hazAt(L.x,L.y);if(hz){kill(L,hz);return;}
+// Blockers push on a 4px grid, like the DOS object map
+const cell=v=>v>>2;
+function blockRow(B,y){return cell(y)===cell(B.y-6)||cell(y)===cell(B.y-2)||cell(y)===cell(B.y+2);}
+function blockerNear(L){return lems.some(B=>B!==L&&B.state==='blocking'&&Math.abs(cell(B.x)-cell(L.x))<=2&&Math.abs(cell(B.y-2)-cell(L.y-2))<=2);}
+function interact(L){
+ const e=lvl.exit;
+ if(L.state!=='falling'&&Math.abs(L.x-e.x)<=4&&Math.abs(L.y-e.y-1)<=4){go(L,'exiting');return;}
+ const hz=hazAt(L.x,L.y)||hazAt(L.x,L.y-1);if(hz){go(L,hz);return;}
+ for(const B of lems)if(B!==L&&B.state==='blocking'&&blockRow(B,L.y)){
+  const c=cell(L.x)-cell(B.x);if(c===-1&&L.dir>0||c===1&&L.dir<0){L.dir=-L.dir;return;}
  }
- if(isSolid(L.x,L.y+1))land(L);
-}
-function land(L){
- L.umb=false;
- if(L.fall>lvl.fallLimit&&!L.flags.umbrella){kill(L,'splat');return;}
- L.state='walking';L.t=0;L.vy=0;checkExit(L);
-}
-function climbTick(L){
- if(L.t%CLIMB_P)return;
- if(isSolid(L.x,L.y-LH)){L.dir=-L.dir;toFall(L);return;} // ceiling: check BEFORE moving up
- bm(L,CLIMB_P);L.y--;L.anim++;
- if(L.y<LH){L.dir=-L.dir;toFall(L);return;}
- if(!isSolid(L.x+L.dir,L.y)){L.x+=L.dir;L.state='walking';L.t=0;} // pulled over the top
-}
-function digTick(L){
- if(L.t%DIG_P)return;
- const row=L.y+1;if(row>=GH){toFall(L);return;}
- let g=0,st=0;
- for(let dx=-4;dx<=4;dx++){const t=typeAt(L.x+dx,row);if(t===T_G)g++;else if(t===T_S&&Math.abs(dx)<=2)st++;}
- if(st){L.state='walking';L.t=0;if(selected===null)toast('Clang! Steel can\'t be dug');return;}
- if(!g){toFall(L);return;}
- clearGround(L.x-4,row,9,1);
- bm(L,DIG_P);L.y++;L.anim++;
- const hz=hazAt(L.x,L.y);if(hz)kill(L,hz);
-}
-function bashTick(L){
- if(!isSolid(L.x,L.y+1)){toFall(L);return;}
- if(L.t%(L.bashed?BASH_P:WALK_P))return;
- let g=0,st=0;
- for(let k=1;k<=6;k++){const cx=L.x+L.dir*k;for(let y=L.y-9;y<=L.y;y++){const t=typeAt(cx,y);if(t===T_G)g++;else if(t===T_S)st++;}}
- if(st){L.dir=-L.dir;L.state='walking';L.t=0;return;}
- if(!g){
-  if(L.bashed||L.bwalk>=40){L.state='walking';L.t=0;return;}
-  L.bwalk++;const r=walkMove(L);
-  if(r==='edge'||r==='wall'){L.dir=-L.dir;L.state='walking';L.t=0;}else if(r==='moved')checkExit(L);
-  return;
- }
- clearGround(L.dir>0?L.x+1:L.x-6,L.y-9,6,10);
- L.bashed=true;bm(L,BASH_P);L.x+=L.dir;L.anim++;
- stepDownOrFall(L);
-}
-function buildTick(L){
- if(!isSolid(L.x,L.y+1)){toFall(L);return;}
- if(L.t%BUILD_P)return;
- const d=L.dir;
- if(L.x+d*4<0||L.x+d*4>=GW||isSolid(L.x+d*3,L.y-1)||isSolid(L.x+d*2,L.y-1)||isSolid(L.x+d*3,L.y-LH)||isSolid(L.x,L.y-LH)){
-  L.dir=-d;L.state='walking';L.t=0;return; // bumped a wall or ceiling
- }
- paintBrick(d>0?L.x+1:L.x-4,L.y,4);
- L.bricks++;bm(L,BUILD_P);L.x+=d*3;L.y-=1;L.anim++;
- if(L.bricks>=MAX_BRICKS){L.state='shrug';L.t=0;}
 }
 function upd(L){
- L.t++;L.since++;
- if(L.state==='dying'){if(L.t>=(L.dt==='pop'?40:30))L.dead=true;return;}
- if(L.state==='exiting'){if(L.t>=24)L.dead=true;return;}
- if(L.nukeT>0&&--L.nukeT===0){kill(L,'pop');return;}
- probe(L.x-12,L.y-24,25,34);
- switch(L.state){
-  case 'walking':walk(L);break;
-  case 'falling':fallTick(L);break;
-  case 'climbing':climbTick(L);break;
-  case 'digging':digTick(L);break;
-  case 'bashing':bashTick(L);break;
-  case 'building':buildTick(L);break;
-  case 'shrug':if(!isSolid(L.x,L.y+1))toFall(L);else if(L.t>=SHRUG_T){L.state='walking';L.t=0;}break;
-  case 'blocking':if(!isSolid(L.x,L.y+1))toFall(L);break;
+ L.px=L.x;L.py=L.y;
+ if(L.timer>0&&--L.timer===0){
+  go(L,L.state==='floating'||L.state==='falling'||L.state==='drown'||L.state==='burn'?'pop':'ohno');return;
  }
+ if(L.state!=='floating'&&L.state!=='digging'){
+  if(L.f<FRAMES[L.state]-1){L.f++;L.end=false;}else{L.end=true;if(!ONCE.has(L.state))L.f=0;}
+ }
+ probe(L.x-12,L.y-24,25,34);
+ const check=ACT[L.state](L);
+ if(L.y>GH+3){L.dead=true;return;}
+ if(check&&!L.dead)interact(L);
 }
+const interval=()=>((99-rate)>>1)+4;
+function setRate(d){rate=clamp(rate+d,lvl.rate||50,99);}
 function tick(){
  ticks++;
- if(!nuking&&spawned<lvl.lemmingCount&&ticks>=nextSpawn){spawn();nextSpawn=ticks+(lvl.spawnRate||SPAWN_RATE);}
- blockers.length=0;for(const L of lems)if(L.state==='blocking')blockers.push(L);
- for(let i=0;i<lems.length;i++)upd(lems[i]);
+ const now=performance.now();
+ ptrs.forEach(p=>{const t=p.zone==='tb'?TOOLS[p.btn]:'';if((t==='slower'||t==='faster')&&now-p.t>250)setRate(t==='faster'?1:-1);});
+ if(ticks>HATCH_T&&!nuking&&--nextSpawn===0){nextSpawn=interval();if(spawned<lvl.lemmingCount)spawn();}
+ for(const L of lems)upd(L);
  pb=null;pr=null;
  if(lems.some(l=>l.dead))lems=lems.filter(l=>!l.dead);
- if(selected&&(selected.dead||selected.state==='dying'||selected.state==='exiting'))selected=null;
+ if(nuking){const L=lems.find(l=>!l.nuked);if(L){L.nuked=true;if(!L.timer&&L.state!=='splat'&&L.state!=='pop')L.timer=79;}} // one a tick
+ for(const b of booms)b.t++;
+ booms=booms.filter(b=>b.t<52);
+ if(selected&&(selected.dead||GONE.has(selected.state)))selected=null;
  if(timeLeft>0)timeLeft--;
  if(lvlIdx<0)tutUpdate();
  checkEnd();
 }
-function checkEnd(){
- if(endT>0){if(--endT===0)finish();return;}
- let active=0,nonBlock=0,anim=0;
- for(const L of lems){if(L.state==='dying'||L.state==='exiting')anim++;else{active++;if(L.state!=='blocking')nonBlock++;}}
- const pending=nuking?0:lvl.lemmingCount-spawned;
- if(timeLeft<=0){endReason='time';endT=1;return;}
- if(saved+active+pending<lvl.saveTarget){endReason='lost';endT=50;return;}
- if(pending===0&&nonBlock===0&&anim===0){endReason='done';endT=30;}
+const onlyBlockers=()=>spawned>=lvl.lemmingCount&&lems.length>0&&lems.every(l=>l.state==='blocking');
+function checkEnd(){ // like the original: runs until nobody is left or the clock is out
+ if(timeLeft<=0){endReason='time';finish();return;}
+ if(!lems.length&&!booms.length&&(nuking||spawned>=lvl.lemmingCount)){endReason='done';finish();}
 }
 function finish(){
  const win=saved>=lvl.saveTarget;
@@ -426,7 +490,7 @@ function finish(){
  if(win&&lvlIdx<0){mem.tutorialDone=true;saveProg();resultStars=0;gs='win';return;}
  if(win){
   const n=lvl.lemmingCount;resultStars=saved>=n?3:saved/n>=0.8?2:1;
-  resultTime=Math.round((lvl.timer*60-timeLeft)/60);
+  resultTime=Math.round(lvl.timer-timeLeft/TPS);
   const k=String(lvlIdx+1);
   mem.stars[k]=Math.max(mem.stars[k]||0,resultStars);
   if(!mem.bestTimes[k]||resultTime<mem.bestTimes[k])mem.bestTimes[k]=resultTime;
@@ -436,57 +500,56 @@ function finish(){
 }
 function doNuke(){
  if(nuking||gs!=='playing')return;
- nuking=true;activeSkill=null;selected=null;
- const live=lems.filter(L=>L.state!=='dying'&&L.state!=='exiting');
- const step=live.length>1?Math.max(1,Math.floor(60/live.length)):1;
- live.forEach((L,i)=>{L.nukeT=12+i*step;});
- buzz();toast('NUKE!');
+ nuking=true;activeSkill=null;selected=null;buzz();toast('NUKE!');
 }
 
 /* ================= SKILL ASSIGNMENT ================= */
+const WORK=new Set(['walking','shrug','building','bashing','mining','digging']);
 function canTake(L,sk){
  const s=L.state;
- if(s==='dying'||s==='exiting')return 'gone';
- if(sk==='umbrella')return L.flags.umbrella?'has':'';
- if(sk==='climber')return L.flags.climber?'has':'';
- if(sk==='blocker'&&s==='blocking')return '';
+ if(GONE.has(s))return 'gone';
+ if(sk==='bomber')return L.timer?'same':'';
+ if(sk==='umbrella'||sk==='climber')return L.flags[sk]?'has':s==='blocking'?'busy':'';
  if(s==='blocking')return 'busy';
- if(s==='falling'||s==='climbing')return 'air';
  if(s===STATE_OF[sk])return 'same';
+ if(!WORK.has(s))return 'air';
+ if(sk==='blocker'&&blockerNear(L))return 'near';
+ if((sk==='basher'||sk==='miner')&&isSteel(L.x+8*L.dir,L.y-8))return 'steel';
+ if((sk==='miner'||sk==='digger')&&isSteel(L.x,L.y))return 'steel';
  return '';
 }
 function assign(L,sk){
  const r=canTake(L,sk);if(r)return r;
- if(sk==='blocker'&&L.state==='blocking'){L.state='walking';L.t=0;skills.blocker++;buzz();pulse(L);toast('Blocker released');return '';}
  if((skills[sk]|0)<=0)return 'none';
  skills[sk]--;
- if(sk==='umbrella')L.flags.umbrella=true;
- else if(sk==='climber')L.flags.climber=true;
- else{L.state=STATE_OF[sk];L.t=0;L.bricks=0;L.bashed=false;L.bwalk=0;}
+ if(sk==='umbrella'||sk==='climber')L.flags[sk]=true;
+ else if(sk==='bomber')L.timer=79;
+ else go(L,STATE_OF[sk]);
  buzz();pulse(L);return '';
 }
 function reasonMsg(r,sk){
- return r==='none'?'No '+NAMES[sk]+'s left':r==='has'?'Already has an '+(sk==='umbrella'?'umbrella':'climbing kit'):
-  r==='air'?'Can\'t do that mid-air or mid-climb':r==='busy'?'Blockers only take Umbrella or Climber':
+ return r==='none'?'No '+NAMES[sk]+'s left':r==='has'?'Already a '+NAMES[sk]:
+  r==='air'?'Can\'t do that mid-air or mid-climb':r==='busy'?'Blockers stay put. Only a Bomber shifts them':
+  r==='near'?'Too close to another Blocker':r==='steel'?'Clang! Steel':
   r==='same'?'Already a '+NAMES[sk]:r==='gone'?'Too late!':'Can\'t do that';
 }
 function pulse(L){pulses.push({x:L.x,y:L.y-5,t:uiTime});}
 function cands(w){
  const out=[];
- for(const L of lems){if(L.state==='dying'||L.state==='exiting')continue;const dx=L.x-w.x,dy=L.y-5-w.y,d=dx*dx+dy*dy;if(d<=400)out.push([d,L]);}
+ for(const L of lems){if(GONE.has(L.state))continue;const dx=L.x-w.x,dy=L.y-5-w.y,d=dx*dx+dy*dy;if(d<=400)out.push([d,L]);}
  out.sort((a,b)=>a[0]-b[0]||a[1].id-b[1].id);return out.map(o=>o[1]);
 }
 
 /* ================= VIEW / LAYOUT ================= */
 let W=360,H=780,DPR=1,safeB=0,tbY=0,tbX=0,tbW=0,bw=45,hudY=0,infoY=0;
-const TB_H=56,HUD_H=24,INFO_H=40;
+let cols=6,TB_H=108;const ROW_H=54,HUD_H=24,INFO_H=40;
 const view={x:0,y:0,w:360,h:240,s:0.75};
 function layout(){
  DPR=Math.min(3,window.devicePixelRatio||1);
  W=window.innerWidth;H=window.innerHeight;
  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
  safeB=parseFloat(getComputedStyle(sab).paddingBottom)||0;
- tbY=H-safeB-TB_H;tbW=Math.min(W,560);tbX=(W-tbW)/2;bw=tbW/8;
+ cols=W>=640?12:6;TB_H=ROW_H*12/cols;tbY=H-safeB-TB_H;tbW=Math.min(W,cols*76);tbX=(W-tbW)/2;bw=tbW/cols;
  const avail=tbY-HUD_H-INFO_H-8;
  let vw=W,vh=vw*GH/GW;if(vh>avail){vh=Math.max(80,avail);vw=vh*GW/GH;}
  view.w=vw;view.h=vh;view.x=(W-vw)/2;view.s=vw/GW;
@@ -504,14 +567,14 @@ function toggleZoom(w){if(zoom>1.05){zoom=1;panX=panY=0;}else{zoom=2;panX=w.x-GW
 
 /* ================= INPUT (PointerEvents only) ================= */
 const ptrs=new Map();let ui=[],lastEmptyTap=null,lastSelTap=null,nukeTapT=0;
-const tbIndex=x=>{const i=Math.floor((x-tbX)/bw);return i>=0&&i<8?i:-1;};
+const tbIndex=(x,y)=>{const c=Math.floor((x-tbX)/bw),i=c+cols*Math.floor((y-tbY)/ROW_H);return c>=0&&c<cols&&i<12?i:-1;};
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('pointerdown',e=>{
  e.preventDefault();try{cv.setPointerCapture(e.pointerId);}catch(_){}
  const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
  const p={id:e.pointerId,sx:x,sy:y,x,y,lx:x,ly:y,t:performance.now(),moved:false,gest:false,fired:false,
   zone:(gs==='playing'&&y>=tbY)?'tb':'main',btn:-1};
- if(p.zone==='tb')p.btn=tbIndex(x);
+ if(p.zone==='tb'){p.btn=tbIndex(x,y);const t=TOOLS[p.btn];if(t==='slower'||t==='faster'){p.fired=true;setRate(t==='faster'?1:-1);}}
  ptrs.set(e.pointerId,p);
  if(gs==='playing'&&p.zone==='main'&&!pinch){
   const g=[...ptrs.values()].filter(q=>q.zone==='main');
@@ -583,7 +646,6 @@ function gameTap(sx,sy,now){
  let idx=0;
  if(selected&&lastSelTap&&Math.hypot(w.x-lastSelTap.x,w.y-lastSelTap.y)<20){const j=c.indexOf(selected);if(j>=0)idx=(j+1)%c.length;}
  selected=c[idx];selPos=idx+1;selCount=c.length;lastSelTap={x:w.x,y:w.y};
- if(selected.state==='blocking')toast('Tap BLOCKER to release it');
 }
 
 /* ================= FLOW ================= */
@@ -660,7 +722,7 @@ function drawSelect(){
  const head=60;
  fitTxt('CHOOSE A LEVEL',W/2,32,18,'#ffe14d','center',W-220);
  const gw=Math.min(W-24,440),gx=(W-gw)/2,cw=(gw-12)/2,ch=104,top=head+8;
- lsMax=Math.max(0,top+4*(ch+12)-(H-safeB-8));lsScroll=clamp(lsScroll,0,lsMax);
+ lsMax=Math.max(0,top+Math.ceil(LEVELS.length/2)*(ch+12)-(H-safeB-8));lsScroll=clamp(lsScroll,0,lsMax);
  ctx.save();ctx.beginPath();ctx.rect(0,head,W,H-head);ctx.clip();
  for(let i=0;i<LEVELS.length;i++){
   const x=gx+(i%2)*(cw+12),y=top+(i>>1)*(ch+12)-lsScroll,open=i+1<=mem.unlockedLevel,k=String(i+1);
@@ -734,7 +796,7 @@ function drawFail(){
  const P=panel(230);
  txt(endReason==='time'?'OUT OF TIME':'TOO MANY LOST',P.cx,P.y+32,20,'#ff6b6b','center');
  txt('Saved '+saved+', needed '+lvl.saveTarget,P.cx,P.y+70,15,'#e8ecff','center');
- txt(endReason==='time'?'Keep them moving faster.':'Think before they reach the edge.',P.cx,P.y+96,12,'#aab0d8','center','600');
+ txt(endReason==='time'?'Push the release rate up with +.':'Think before they reach the edge.',P.cx,P.y+96,12,'#aab0d8','center','600');
  const bx=P.x+24,bw2=P.w-48;
  button(bx,P.y+124,bw2,44,'Retry',restart,true);
  button(bx,P.y+176,bw2,40,'Levels',()=>{gs='levelSelect';});
@@ -742,7 +804,7 @@ function drawFail(){
 
 /* ================= WORLD RENDER ================= */
 function drawHatch(){
- const e=lvl.entrance,x=e.x,y=e.y,o=Math.min(1,ticks/HATCH_T);
+ const e=lvl.entrance,x=e.x,y=e.y,o=clamp((ticks-HATCH_T)/10,0,1);
  ctx.fillStyle='#3a2518';ctx.fillRect(x-16,y-22,32,5);
  ctx.fillStyle='#8a5a34';ctx.fillRect(x-15,y-21,30,2);
  ctx.fillStyle='#5a3a22';ctx.fillRect(x-16,y-17,4,10);ctx.fillRect(x+12,y-17,4,10);
@@ -775,41 +837,33 @@ function drawHazFx(){
  }
 }
 function drawLem(L,a,sn){
- const f=Math.min(1,(L.since+a)/L.per);
- let rx=L.px+(L.x-L.px)*f,ry=L.py+(L.y-L.py)*f;
+ let rx=L.px+(L.x-L.px)*a,ry=L.py+(L.y-L.py)*a-1; // sprite feet sit on the pixel above ground
  rx=Math.round(rx/sn)*sn;ry=Math.round(ry/sn)*sn;
- const st=L.state,di=L.dir>0?0:1,ox=L.dir>0?4:3;
- if(st==='dying'){
-  if(L.dt==='pop'){for(const p of L.parts){const t=L.t;ctx.fillStyle=p.c;ctx.fillRect(L.x+p.vx*t,L.y-5+p.vy*t+0.05*t*t,1,1);}return;}
-  if(L.dt==='splat'){ctx.globalAlpha=L.t>22?Math.max(0,(30-L.t)/8):1;ctx.drawImage(SPR[L.t<8?'splat0':'splat1'][di],rx-ox,ry-9);ctx.globalAlpha=1;return;}
-  // drown / burn: sink and fade
-  ctx.globalAlpha=Math.max(0,1-L.t/30);ctx.drawImage(SPR.fall[di],rx-ox,ry-9+L.t/4);ctx.globalAlpha=1;
-  ctx.fillStyle=L.dt==='drown'?'#cdeeff':'#ffb347';
-  for(let i=0;i<4;i++)ctx.fillRect(rx-3+i*2+(L.t>>2&1),ry-4-((L.t*0.6+i*5)%14),1,1);
-  return;
- }
- let fr;
+ const st=L.state,f=L.f,di=L.dir>0?0:1,ox=L.dir>0?4:3;
+ let fr='walk'+((f>>1)&3);
  switch(st){
-  case 'walking':fr='walk'+((L.anim>>1)&3);break;
-  case 'falling':fr='fall';break;
-  case 'climbing':fr='climb'+((L.anim>>1)&1);break;
-  case 'digging':fr='dig'+((L.t>>3)&1);break;
-  case 'bashing':fr=L.bashed?'bash'+((L.t>>3)&1):'walk'+((L.anim>>1)&3);break;
-  case 'building':fr='build'+(((L.t/BUILD_P)|0)&1);break;
+  case 'jumping':fr='walk0';break;
+  case 'falling':case 'floating':case 'drown':case 'burn':fr='fall';break;
+  case 'climbing':fr='climb'+(f>>2);break;
+  case 'hoisting':fr='climb0';break;
+  case 'digging':fr='dig'+((f>>2)&1);break;
+  case 'bashing':fr='bash'+((f&15)>=2&&(f&15)<=6?1:0);break;
+  case 'mining':fr='mine'+(f>=1&&f<=8?1:0);break;
+  case 'building':fr='build'+(f>=7&&f<=11?1:0);break;
   case 'blocking':fr='block';break;
   case 'shrug':fr='shrug';break;
-  case 'exiting':fr='walk'+((L.t>>2)&3);break;
-  default:fr='walk0';
+  case 'ohno':case 'pop':fr=(f>>1)&1?'shrug':'block';break;
+  case 'splat':fr=f<4?'splat0':'splat1';break;
  }
- if(st==='blocking'){ctx.fillStyle='rgba(255,90,90,'+(0.16+0.12*Math.sin(uiTime/180)).toFixed(3)+')';ctx.fillRect(rx-7,ry-11,14,13);}
- if(st==='exiting')ctx.globalAlpha=Math.max(0,1-L.t/24);
+ if(st==='exiting')ctx.globalAlpha=1-f/8;
+ if(st==='drown'||st==='burn'){ctx.globalAlpha=1-f/16;ry+=f/3;}
  ctx.drawImage(SPR[fr][di],rx-ox,ry-9);
  ctx.globalAlpha=1;
- if(st==='falling'&&L.umb)ctx.drawImage(SPR.umbrella[di],rx-4,ry-15);
- if(st==='shrug'&&(L.t>>2)&1){ctx.fillStyle='#ffe14d';ctx.fillRect(rx-1,ry-14,2,2);}
- if(L.nukeT>0&&((uiTime/90)|0)%2){ctx.fillStyle='#ff4040';ctx.fillRect(rx-1,ry-13,2,2);}
+ if(st==='drown'||st==='burn'){ctx.fillStyle=st==='drown'?'#cdeeff':'#ffb347';for(let i=0;i<4;i++)ctx.fillRect(rx-3+i*2+(f&1),ry-4-((f*2+i*5)%14),1,1);}
+ if(st==='floating')ctx.drawImage(SPR.umbrella[di],rx-4,ry-15);
+ if(L.timer>0)txt(String((L.timer>>4)+1),rx,ry-14,8,'#ffffff','center');
  if(L.flags.climber&&st==='walking'){ctx.fillStyle='#ffd43b';ctx.fillRect(rx-ox,ry-9,1,1);}
- if(L.flags.umbrella&&st!=='falling'){ctx.fillStyle='#b46cff';ctx.fillRect(rx-ox+7,ry-9,1,1);}
+ if(L.flags.umbrella&&st==='walking'){ctx.fillStyle='#b46cff';ctx.fillRect(rx-ox+7,ry-9,1,1);}
 }
 function drawWorld(a){
  const v=view,k=v.s*zoom;
@@ -821,11 +875,12 @@ function drawWorld(a){
  drawHazFx();drawExit();
  const sn=1/(k*DPR);
  for(const L of lems)drawLem(L,a,sn);
- drawHatch();
+ for(const b of booms){const t=b.t+a;ctx.globalAlpha=1-t/53;for(const p of b.ps){ctx.fillStyle=p.c;ctx.fillRect(b.x+p.vx*t,b.y+p.vy*t+0.15*t*t,1,1);}}
+ ctx.globalAlpha=1;drawHatch();
  pulses=pulses.filter(p=>uiTime-p.t<350);
  for(const p of pulses){const t=(uiTime-p.t)/350,r=4+t*10;ctx.strokeStyle='rgba(255,225,77,'+(1-t).toFixed(2)+')';ctx.lineWidth=1;ctx.strokeRect(p.x-r,p.y-r,r*2,r*2);}
  if(selected){
-  const f=Math.min(1,(selected.since+a)/selected.per),sx=selected.px+(selected.x-selected.px)*f,sy=selected.py+(selected.y-selected.py)*f;
+  const sx=selected.px+(selected.x-selected.px)*a,sy=selected.py+(selected.y-selected.py)*a;
   const bob=Math.round(Math.sin(uiTime/120)*1.5);
   ctx.fillStyle='#ffe14d';ctx.fillRect(sx-3,sy-17+bob,7,1);ctx.fillRect(sx-2,sy-16+bob,5,1);ctx.fillRect(sx-1,sy-15+bob,3,1);ctx.fillRect(sx,sy-14+bob,1,1);
   ctx.strokeStyle='rgba(255,225,77,0.6)';ctx.lineWidth=0.5;ctx.strokeRect(sx-5.5,sy-11.5,11,13);
@@ -851,28 +906,29 @@ function drawWorld(a){
 }
 function drawHUD(){
  const y=hudY;ctx.fillStyle='rgba(10,12,26,0.85)';ctx.fillRect(view.x,y,view.w,HUD_H);
- let alive=0;for(const L of lems)if(L.state!=='dying'&&L.state!=='exiting')alive++;
+ const pc=n=>Math.floor(n*100/lvl.lemmingCount)+'%';
  const sz=view.w<340?12:13;
- txt('Saved '+saved+'/'+lvl.saveTarget,view.x+8,y+12,sz,saved>=lvl.saveTarget?'#7dff9a':'#e8ecff');
- txt('Alive '+alive+'/'+lvl.lemmingCount,view.x+view.w/2,y+12,sz,'#e8ecff','center');
- const s=Math.ceil(timeLeft/60);
+ txt('Out '+lems.length,view.x+8,y+12,sz,'#e8ecff');
+ txt('In '+pc(saved)+' of '+pc(lvl.saveTarget),view.x+view.w/2,y+12,sz,saved>=lvl.saveTarget?'#7dff9a':'#e8ecff','center');
+ const s=Math.ceil(timeLeft/TPS);
  txt(fmt(s),view.x+view.w-8,y+12,sz,s<=20&&s%2===0&&gs==='playing'?'#ff6b6b':'#e8ecff','right');
 }
 function drawToolbar(){
  ctx.fillStyle='#0f1222';ctx.fillRect(0,tbY,W,H-tbY);ctx.fillStyle='#2a2f4f';ctx.fillRect(0,tbY,W,1);
- for(let i=0;i<8;i++){
-  const t=TOOLS[i],x=tbX+i*bw,isSkill=i<6,n=isSkill?skills[t]|0:0;
+ for(let i=0;i<12;i++){
+  const t=TOOLS[i],x=tbX+(i%cols)*bw,y=tbY+Math.floor(i/cols)*ROW_H,isSkill=i>1&&i<10,n=isSkill?skills[t]|0:0;
   const on=activeSkill===t||(t==='nuke'&&nuking),dim=isSkill&&n<=0;
-  rrect(x+2,tbY+4,bw-4,TB_H-8,8,on?'#3b3f6b':'#1b1f36',on?'#ffe14d':'#2e3458',on?2.5:1);
-  const is=Math.min(30,bw-14);ctx.globalAlpha=dim?0.28:1;
-  ctx.drawImage(ICN[t],Math.round(x+bw/2-is/2),tbY+8,is,is);ctx.globalAlpha=1;
-  if(isSkill)txt(String(n),x+bw/2,tbY+TB_H-12,12,dim?'#4a5070':'#ffffff','center');
-  else txt(t==='nuke'?'NUKE':'II',x+bw/2,tbY+TB_H-12,9,t==='nuke'&&nukeTapT&&performance.now()-nukeTapT<300?'#ff6b6b':'#8f97c9','center');
+  rrect(x+2,y+3,bw-4,ROW_H-6,8,on?'#3b3f6b':'#1b1f36',on?'#ffe14d':'#2e3458',on?2.5:1);
+  const is=Math.min(28,bw-14);ctx.globalAlpha=dim?0.28:1;
+  ctx.drawImage(ICN[t],Math.round(x+bw/2-is/2),y+6,is,is);ctx.globalAlpha=1;
+  if(isSkill)txt(String(n),x+bw/2,y+ROW_H-11,12,dim?'#4a5070':'#ffffff','center');
+  else if(i<2)txt(String(i?rate:lvl.rate||50),x+bw/2,y+ROW_H-11,12,'#ffffff','center');
+  else txt(t==='nuke'?'NUKE':'PAUSE',x+bw/2,y+ROW_H-11,9,t==='nuke'&&nukeTapT&&performance.now()-nukeTapT<300?'#ff6b6b':'#8f97c9','center');
  }
  const ts=lvlIdx<0&&gs==='playing'?TUT_STEPS[tutStep]:null;
  if(ts&&ts.tool&&activeSkill!==ts.tool&&!selected){ // point at the button to press
-  const i=TOOLS.indexOf(ts.tool),x=tbX+i*bw,p=0.5+0.5*Math.sin(uiTime/150),ay=tbY-8-Math.round(p*5);
-  ctx.globalAlpha=0.5+0.5*p;rrect(x+1,tbY+3,bw-2,TB_H-6,9,null,'#ffe14d',3);ctx.globalAlpha=1;
+  const i=TOOLS.indexOf(ts.tool),x=tbX+(i%cols)*bw,y=tbY+Math.floor(i/cols)*ROW_H,p=0.5+0.5*Math.sin(uiTime/150),ay=y-8-Math.round(p*5);
+  ctx.globalAlpha=0.5+0.5*p;rrect(x+1,y+2,bw-2,ROW_H-4,9,null,'#ffe14d',3);ctx.globalAlpha=1;
   ctx.fillStyle='#ffe14d';ctx.beginPath();ctx.moveTo(x+bw/2-8,ay-8);ctx.lineTo(x+bw/2+8,ay-8);ctx.lineTo(x+bw/2,ay);ctx.fill();
  }
 }
@@ -896,7 +952,8 @@ function drawInfo(){
   if(nuking)msg='Nuke in progress…';
   else if(activeSkill){msg=NAMES[activeSkill]+' ready — tap a wanderling';col='#ffe14d';}
   else if(selected)msg='Selected'+(selCount>1?' '+selPos+'/'+selCount:'')+' — now tap a skill';
-  else if(ticks<360)msg=lvl.hint;
+  else if(onlyBlockers())msg='Only blockers left. Double-tap NUKE to finish';
+  else if(ticks<170)msg=lvl.hint;
   else msg=zoom>1.01?'Zoom '+zoom.toFixed(1)+'× · double-tap empty ground to reset':'Pinch or double-tap empty ground to zoom';
  }
  const lines=wrap(msg,view.w-16,12).slice(0,2);
@@ -944,7 +1001,7 @@ requestAnimationFrame(gameLoop);
 window.WL={LEVELS,
  load(i){loadLevel(i);gs='playing';},tick,
  get lems(){return lems;},assign:(L,s)=>assign(L,s),nuke:doNuke,
- st:()=>({gs,saved,lost,spawned,ticks,timeLeft,endReason,skills:Object.assign({},skills),zoom,panX,panY,selected:selected&&selected.id,activeSkill}),
+ st:()=>({gs,saved,rate,spawned,ticks,timeLeft,endReason,skills:Object.assign({},skills),zoom,panX,panY,selected:selected&&selected.id,activeSkill}),
  type:(x,y)=>{pb=null;pr=null;return typeAt(x,y);},
  view:()=>Object.assign({},view,{tbY}),s2w:screenToWorld,w2s:worldToScreen,
  setGs:s=>{gs=s;},mem:()=>mem,tut:()=>({step:tutStep,slow:tutSlow}),tutNext:tutAdvance,setSkill:s=>{activeSkill=s;}};
